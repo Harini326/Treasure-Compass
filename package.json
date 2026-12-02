@@ -1,0 +1,21 @@
+{
+  "name": "treasure-compass",
+  "version": "0.1.0",
+  "description": "Treasure Compass — A 2D adventure game built with HTML5 Canvas, Modular ES6+ JS, Vite, Vitest, and Web Audio API.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.69.3"
+  }
+}
