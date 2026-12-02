@@ -5,15 +5,19 @@ import {
   GAME_TITLE,
   GAME_VERSION,
   STATUS_BAR_HEIGHT,
+  TOP_HUD_HEIGHT,
 } from '../config/constants.js';
 import { Player } from '../entities/Player.js';
+import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
+import { TileMap } from '../world/TileMap.js';
+import { getTileDef } from '../world/tiles.js';
 import { GameLoop } from './GameLoop.js';
 import { InputManager } from './InputManager.js';
 import { StateManager } from './StateManager.js';
 
 /**
  * Top-level game coordinator connecting the fixed-timestep GameLoop,
- * StateManager, InputManager, Player entity, and Canvas 2D rendering.
+ * StateManager, InputManager, TileMap world, Player entity, and Canvas 2D rendering.
  */
 export class Game {
   /**
@@ -21,32 +25,30 @@ export class Game {
    * @param {CanvasRenderingContext2D | null} [options.ctx] - 2D context for rendering (optional in headless tests).
    * @param {() => {displayWidth: number, displayHeight: number, dpr: number} | null} [options.getViewport]
    * @param {InputManager} [options.inputManager] - Optional shared InputManager instance.
+   * @param {TileMap} [options.tileMap] - Optional custom TileMap for levels/tests.
    * @param {Object} [options.loopOptions] - Optional overrides forwarded to GameLoop.
    */
   constructor({
     ctx = null,
     getViewport = () => null,
     inputManager = new InputManager(),
+    tileMap = TileMap.fromAscii(STARTER_ISLAND_LAYOUT),
     loopOptions = {},
   } = {}) {
     this.ctx = ctx;
     this.getViewport = getViewport;
     this.inputManager = inputManager;
+    this.tileMap = tileMap;
     this.stateManager = new StateManager(GAME_STATES.TITLE);
     this.compassAngle = 0;
     this.worldClock = 0;
     this.levelNumber = 1;
 
-    this.playBounds = Object.freeze({
-      minX: 0,
-      minY: 0,
-      maxX: CANVAS_WIDTH,
-      maxY: CANVAS_HEIGHT - STATUS_BAR_HEIGHT,
-    });
+    this.playBounds = this.tileMap.bounds;
 
     this.player = new Player({
-      x: this.playBounds.maxX / 2,
-      y: this.playBounds.maxY / 2,
+      x: this.tileMap.spawnPoint.x,
+      y: this.tileMap.spawnPoint.y,
     });
 
     this._registerStates();
@@ -59,13 +61,10 @@ export class Game {
   }
 
   /**
-   * Centers the player inside the playable arena.
+   * Resets the player to the active map's spawn point.
    */
   _resetPlayerPosition() {
-    this.player.reset(
-      (this.playBounds.minX + this.playBounds.maxX) / 2,
-      (this.playBounds.minY + this.playBounds.maxY) / 2
-    );
+    this.player.reset(this.tileMap.spawnPoint.x, this.tileMap.spawnPoint.y);
   }
 
   /**
@@ -92,7 +91,6 @@ export class Game {
 
     this.stateManager.register(GAME_STATES.PLAYING, {
       onEnter: (_payload, fromState) => {
-        // Preserve player position when resuming from PAUSED; reset for new stages/runs
         if (fromState !== GAME_STATES.PAUSED) {
           this._resetPlayerPosition();
         }
@@ -103,7 +101,7 @@ export class Game {
       onUpdate: (dt) => {
         this.worldClock += dt;
         const moveInput = this.inputManager.getMovementVector();
-        this.player.update(dt, moveInput, this.playBounds);
+        this.player.update(dt, moveInput, this.playBounds, this.tileMap);
         this.compassAngle = this.player.facingAngle + Math.PI / 2;
       },
       onRender: (ctx, _alpha, stateTime, metrics) => {
@@ -409,73 +407,63 @@ export class Game {
   }
 
   /**
-   * Renders the Phase 3 playable arena with the explorer, floor grid,
-   * boundary frame, and controls banner.
+   * Renders the non-overlapping top HUD strip during active gameplay.
    * @param {CanvasRenderingContext2D} ctx
-   * @param {number} stateTime
-   * @param {{fps: number}} [metrics]
    */
-  _renderPlayingScene(ctx, stateTime, metrics) {
-    const playW = this.playBounds.maxX - this.playBounds.minX;
-    const playH = this.playBounds.maxY - this.playBounds.minY;
+  _drawTopHud(ctx) {
+    const tileCoords = this.tileMap.worldToTile(this.player.x, this.player.y);
+    const currentTile = this.tileMap.getTile(tileCoords.col, tileCoords.row);
+    const tileDef = getTileDef(currentTile);
 
-    // Sandy exploration ground inside playable bounds
-    const floorGrad = ctx.createLinearGradient(0, 0, 0, playH);
-    floorGrad.addColorStop(0, '#d8c08e');
-    floorGrad.addColorStop(1, '#c3a46b');
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, 0, playW, playH);
-
-    // Subtle tile reference grid to highlight smooth movement speed
     ctx.save();
-    ctx.strokeStyle = 'rgba(92, 68, 34, 0.14)';
+    ctx.fillStyle = 'rgba(9, 17, 30, 0.92)';
+    ctx.fillRect(0, 0, CANVAS_WIDTH, TOP_HUD_HEIGHT);
+
+    ctx.strokeStyle = 'rgba(226, 184, 87, 0.35)';
     ctx.lineWidth = 1;
-    for (let x = 48; x < playW; x += 48) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, playH);
-      ctx.stroke();
-    }
-    for (let y = 48; y < playH; y += 48) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(playW, y);
-      ctx.stroke();
-    }
-
-    // Playable boundary frame
-    ctx.strokeStyle = '#5c4422';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, playW - 4, playH - 4);
-
-    // Center compass rose watermark on the sand
-    ctx.strokeStyle = 'rgba(92, 68, 34, 0.2)';
-    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(playW / 2, playH / 2, 70, 0, Math.PI * 2);
+    ctx.moveTo(0, TOP_HUD_HEIGHT - 0.5);
+    ctx.lineTo(CANVAS_WIDTH, TOP_HUD_HEIGHT - 0.5);
     ctx.stroke();
-    ctx.restore();
 
-    // Render explorer entity
-    this.player.render(ctx);
-
-    // Top-left stage & controls pill
-    ctx.save();
-    ctx.fillStyle = 'rgba(13, 27, 42, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(12, 12, 390, 34, 8);
-    ctx.fill();
     ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#f8e6b8';
     ctx.textAlign = 'left';
     ctx.fillText(
       `Stage ${this.levelNumber} · WASD / Arrows: Move · P / ESC: Pause`,
-      24,
-      33
+      16,
+      19
     );
 
-    // Top-right mini directional compass readout
-    this._drawCompassEmblem(ctx, playW - 36, 36, 22, this.compassAngle);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#9ec5d6';
+    ctx.fillText(
+      `Terrain: ${tileDef.label} (${Math.round(this.player.terrainSpeedMultiplier * 100)}%)`,
+      CANVAS_WIDTH - 48,
+      19
+    );
+
+    this._drawCompassEmblem(ctx, CANVAS_WIDTH - 22, TOP_HUD_HEIGHT / 2, 11, this.compassAngle);
+    ctx.restore();
+  }
+
+  /**
+   * Renders the Phase 4 tilemap world, explorer, top HUD, and bottom status bar.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} stateTime
+   * @param {{fps: number}} [metrics]
+   */
+  _renderPlayingScene(ctx, stateTime, metrics) {
+    this._drawTopHud(ctx);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, TOP_HUD_HEIGHT, CANVAS_WIDTH, CANVAS_HEIGHT - TOP_HUD_HEIGHT - STATUS_BAR_HEIGHT);
+    ctx.clip();
+    ctx.translate(0, TOP_HUD_HEIGHT);
+
+    this.tileMap.render(ctx, this.worldClock);
+    this.player.render(ctx);
     ctx.restore();
 
     void stateTime;
@@ -540,7 +528,7 @@ export class Game {
         : '';
 
     ctx.save();
-    ctx.fillStyle = 'rgba(9, 17, 30, 0.85)';
+    ctx.fillStyle = 'rgba(9, 17, 30, 0.92)';
     ctx.fillRect(0, CANVAS_HEIGHT - STATUS_BAR_HEIGHT, CANVAS_WIDTH, STATUS_BAR_HEIGHT);
 
     ctx.font = '12px "Segoe UI", system-ui, sans-serif';

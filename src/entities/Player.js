@@ -6,17 +6,18 @@ import {
   PLAYER_SIZE,
   PLAYER_SPEED,
 } from '../config/constants.js';
+import { clampEntityToBounds, moveAndResolve } from '../world/CollisionSystem.js';
 
 /**
  * Represents the playable explorer character in Treasure Compass.
- * Uses smooth acceleration/deceleration, capped diagonal speed,
- * boundary clamping, and procedural 2D canvas rendering.
+ * Uses smooth acceleration/deceleration, terrain speed modifiers,
+ * axis-separated tilemap collision resolution, and procedural 2D rendering.
  */
 export class Player {
   /**
    * @param {Object} [options]
-   * @param {number} [options.x] - Starting center X in logical pixels.
-   * @param {number} [options.y] - Starting center Y in logical pixels.
+   * @param {number} [options.x] - Starting center X in world pixels.
+   * @param {number} [options.y] - Starting center Y in world pixels.
    * @param {number} [options.size] - Bounding square width & height.
    * @param {number} [options.speed] - Maximum movement speed in px/sec.
    * @param {number} [options.acceleration] - Acceleration in px/sec^2.
@@ -45,6 +46,7 @@ export class Player {
     this.facingAngle = Math.PI / 2;
     this.walkCycle = 0;
     this.isMoving = false;
+    this.terrainSpeedMultiplier = 1.0;
   }
 
   /**
@@ -62,37 +64,46 @@ export class Player {
     this.facingAngle = Math.PI / 2;
     this.walkCycle = 0;
     this.isMoving = false;
+    this.terrainSpeedMultiplier = 1.0;
   }
 
   /**
    * Advances player velocity and position for `dt` seconds using normalized
-   * input direction `{ x, y }` and clamps within the given bounds.
+   * input direction `{ x, y }`, clamping to `bounds` and resolving collisions
+   * against any solid tiles in `tileMap`.
    *
    * @param {number} dt - Fixed timestep in seconds.
-   * @param {{ x: number, y: number }} moveInput - Normalized movement vector.
+   * @param {{ x: number, y: number }} [moveInput] - Normalized movement vector.
    * @param {{ minX: number, minY: number, maxX: number, maxY: number }} [bounds]
+   * @param {import('../world/TileMap.js').TileMap | null} [tileMap]
+   * @returns {{ collidedX: boolean, collidedY: boolean }}
    */
   update(
     dt,
     moveInput = { x: 0, y: 0 },
-    bounds = { minX: 0, minY: 0, maxX: CANVAS_WIDTH, maxY: CANVAS_HEIGHT }
+    bounds = { minX: 0, minY: 0, maxX: CANVAS_WIDTH, maxY: CANVAS_HEIGHT },
+    tileMap = null
   ) {
+    this.terrainSpeedMultiplier = tileMap
+      ? tileMap.getSpeedMultiplierAt(this.x, this.y)
+      : 1.0;
+
+    const effectiveMaxSpeed = this.speed * this.terrainSpeedMultiplier;
     const inputLength = Math.hypot(moveInput.x, moveInput.y);
     const hasInput = inputLength > 0.001;
 
     if (hasInput) {
       const dirX = moveInput.x / inputLength;
       const dirY = moveInput.y / inputLength;
-      const targetVx = dirX * this.speed;
-      const targetVy = dirY * this.speed;
+      const targetVx = dirX * effectiveMaxSpeed;
+      const targetVy = dirY * effectiveMaxSpeed;
 
       this.vx = moveToward(this.vx, targetVx, this.acceleration * dt);
       this.vy = moveToward(this.vy, targetVy, this.acceleration * dt);
 
-      // Ensure combined speed never exceeds max speed during direction changes
       const currentSpeed = Math.hypot(this.vx, this.vy);
-      if (currentSpeed > this.speed) {
-        const scale = this.speed / currentSpeed;
+      if (currentSpeed > effectiveMaxSpeed) {
+        const scale = effectiveMaxSpeed / currentSpeed;
         this.vx *= scale;
         this.vy *= scale;
       }
@@ -110,49 +121,31 @@ export class Player {
       }
     }
 
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-
-    this.clampToBounds(bounds);
+    const collision = moveAndResolve(
+      this,
+      this.vx * dt,
+      this.vy * dt,
+      tileMap,
+      bounds
+    );
 
     const activeSpeed = Math.hypot(this.vx, this.vy);
     this.isMoving = activeSpeed > 4;
     if (this.isMoving) {
-      this.walkCycle += dt * 10 * (activeSpeed / this.speed);
+      this.walkCycle += dt * 10 * (activeSpeed / Math.max(1, this.speed));
     } else {
       this.walkCycle = 0;
     }
+
+    return collision;
   }
 
   /**
-   * Constrains the player's bounding box inside `bounds` and cancels velocity
-   * into any blocked edge so wall sliding remains crisp.
-   *
+   * Constrains the player's bounding box inside `bounds`.
    * @param {{ minX: number, minY: number, maxX: number, maxY: number }} bounds
    */
   clampToBounds(bounds) {
-    const halfW = this.width / 2;
-    const halfH = this.height / 2;
-    const leftLimit = bounds.minX + halfW;
-    const rightLimit = bounds.maxX - halfW;
-    const topLimit = bounds.minY + halfH;
-    const bottomLimit = bounds.maxY - halfH;
-
-    if (this.x < leftLimit) {
-      this.x = leftLimit;
-      if (this.vx < 0) this.vx = 0;
-    } else if (this.x > rightLimit) {
-      this.x = rightLimit;
-      if (this.vx > 0) this.vx = 0;
-    }
-
-    if (this.y < topLimit) {
-      this.y = topLimit;
-      if (this.vy < 0) this.vy = 0;
-    } else if (this.y > bottomLimit) {
-      this.y = bottomLimit;
-      if (this.vy > 0) this.vy = 0;
-    }
+    clampEntityToBounds(this, bounds);
   }
 
   /**
@@ -172,7 +165,7 @@ export class Player {
     ctx.ellipse(0, 14, 13, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Facing indicator ring/pointer on the ground
+    // Facing indicator pointer on the ground
     ctx.save();
     ctx.rotate(this.facingAngle);
     ctx.fillStyle = 'rgba(226, 184, 87, 0.85)';

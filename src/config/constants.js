@@ -11,6 +11,7 @@ export const GAME_VERSION = '0.1.0';
 export const CANVAS_WIDTH = 960;
 export const CANVAS_HEIGHT = 540;
 export const ASPECT_RATIO = CANVAS_WIDTH / CANVAS_HEIGHT;
+export const TOP_HUD_HEIGHT = 30;
 export const STATUS_BAR_HEIGHT = 30;
 
 /** Square tile size in logical world pixels. */
