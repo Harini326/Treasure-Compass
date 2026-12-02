@@ -1,5 +1,6 @@
 import { attachCanvasScaler } from './core/CanvasScaler.js';
 import { Game } from './core/Game.js';
+import { InputManager } from './core/InputManager.js';
 
 /**
  * Mounts Treasure Compass onto the DOM canvas, attaches responsive 16:9 scaling,
@@ -24,8 +25,12 @@ export function bootstrapGame() {
   }
 
   const scaler = attachCanvasScaler(canvas, shell);
+  const inputManager = new InputManager();
+  inputManager.attach(window);
+
   const game = new Game({
     ctx,
+    inputManager,
     getViewport: () => scaler.getViewport(),
   });
 
@@ -50,6 +55,7 @@ export function bootstrapGame() {
     scaler,
     destroy: () => {
       game.stop();
+      inputManager.destroy();
       scaler.destroy();
       window.removeEventListener('keydown', onKeyDown);
       canvas.removeEventListener('click', onCanvasClick);

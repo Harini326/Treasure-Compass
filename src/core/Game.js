@@ -4,28 +4,50 @@ import {
   GAME_STATES,
   GAME_TITLE,
   GAME_VERSION,
+  STATUS_BAR_HEIGHT,
 } from '../config/constants.js';
+import { Player } from '../entities/Player.js';
 import { GameLoop } from './GameLoop.js';
+import { InputManager } from './InputManager.js';
 import { StateManager } from './StateManager.js';
 
 /**
- * Top-level game coordinator connecting the fixed-timestep GameLoop
- * with StateManager and Canvas 2D rendering.
+ * Top-level game coordinator connecting the fixed-timestep GameLoop,
+ * StateManager, InputManager, Player entity, and Canvas 2D rendering.
  */
 export class Game {
   /**
    * @param {Object} [options]
    * @param {CanvasRenderingContext2D | null} [options.ctx] - 2D context for rendering (optional in headless tests).
    * @param {() => {displayWidth: number, displayHeight: number, dpr: number} | null} [options.getViewport]
+   * @param {InputManager} [options.inputManager] - Optional shared InputManager instance.
    * @param {Object} [options.loopOptions] - Optional overrides forwarded to GameLoop.
    */
-  constructor({ ctx = null, getViewport = () => null, loopOptions = {} } = {}) {
+  constructor({
+    ctx = null,
+    getViewport = () => null,
+    inputManager = new InputManager(),
+    loopOptions = {},
+  } = {}) {
     this.ctx = ctx;
     this.getViewport = getViewport;
+    this.inputManager = inputManager;
     this.stateManager = new StateManager(GAME_STATES.TITLE);
     this.compassAngle = 0;
     this.worldClock = 0;
     this.levelNumber = 1;
+
+    this.playBounds = Object.freeze({
+      minX: 0,
+      minY: 0,
+      maxX: CANVAS_WIDTH,
+      maxY: CANVAS_HEIGHT - STATUS_BAR_HEIGHT,
+    });
+
+    this.player = new Player({
+      x: this.playBounds.maxX / 2,
+      y: this.playBounds.maxY / 2,
+    });
 
     this._registerStates();
 
@@ -37,12 +59,27 @@ export class Game {
   }
 
   /**
+   * Centers the player inside the playable arena.
+   */
+  _resetPlayerPosition() {
+    this.player.reset(
+      (this.playBounds.minX + this.playBounds.maxX) / 2,
+      (this.playBounds.minY + this.playBounds.maxY) / 2
+    );
+  }
+
+  /**
    * Registers all six core game states and their update/render handlers.
    */
   _registerStates() {
     this.stateManager.register(GAME_STATES.TITLE, {
       onEnter: () => {
         this.levelNumber = 1;
+        this.inputManager.clear();
+        this._resetPlayerPosition();
+      },
+      onExit: () => {
+        this.inputManager.clear();
       },
       onUpdate: (dt, stateTime) => {
         this.compassAngle = Math.sin(stateTime * 1.4) * 0.35;
@@ -54,18 +91,32 @@ export class Game {
     });
 
     this.stateManager.register(GAME_STATES.PLAYING, {
+      onEnter: (_payload, fromState) => {
+        // Preserve player position when resuming from PAUSED; reset for new stages/runs
+        if (fromState !== GAME_STATES.PAUSED) {
+          this._resetPlayerPosition();
+        }
+      },
+      onExit: () => {
+        this.inputManager.clear();
+      },
       onUpdate: (dt) => {
         this.worldClock += dt;
-        this.compassAngle = Math.sin(this.worldClock * 2.1) * 0.55;
+        const moveInput = this.inputManager.getMovementVector();
+        this.player.update(dt, moveInput, this.playBounds);
+        this.compassAngle = this.player.facingAngle + Math.PI / 2;
       },
       onRender: (ctx, _alpha, stateTime, metrics) => {
-        this._renderPlayingPreview(ctx, stateTime, metrics);
+        this._renderPlayingScene(ctx, stateTime, metrics);
       },
     });
 
     this.stateManager.register(GAME_STATES.PAUSED, {
+      onEnter: () => {
+        this.inputManager.clear();
+      },
       onRender: (ctx, _alpha, stateTime, metrics) => {
-        this._renderPlayingPreview(ctx, this.worldClock, metrics);
+        this._renderPlayingScene(ctx, this.worldClock, metrics);
         this._renderOverlayCard(ctx, {
           title: 'Game Paused',
           accent: '#e2b857',
@@ -77,8 +128,11 @@ export class Game {
     });
 
     this.stateManager.register(GAME_STATES.LEVEL_COMPLETE, {
+      onEnter: () => {
+        this.inputManager.clear();
+      },
       onRender: (ctx, _alpha, stateTime, metrics) => {
-        this._renderPlayingPreview(ctx, this.worldClock, metrics);
+        this._renderPlayingScene(ctx, this.worldClock, metrics);
         this._renderOverlayCard(ctx, {
           title: `Stage ${this.levelNumber} Complete!`,
           accent: '#63d471',
@@ -90,8 +144,11 @@ export class Game {
     });
 
     this.stateManager.register(GAME_STATES.GAME_OVER, {
+      onEnter: () => {
+        this.inputManager.clear();
+      },
       onRender: (ctx, _alpha, stateTime, metrics) => {
-        this._renderPlayingPreview(ctx, this.worldClock, metrics);
+        this._renderPlayingScene(ctx, this.worldClock, metrics);
         this._renderOverlayCard(ctx, {
           title: 'Expedition Lost',
           accent: '#e05a47',
@@ -103,8 +160,11 @@ export class Game {
     });
 
     this.stateManager.register(GAME_STATES.VICTORY, {
+      onEnter: () => {
+        this.inputManager.clear();
+      },
       onRender: (ctx, _alpha, stateTime, metrics) => {
-        this._renderPlayingPreview(ctx, this.worldClock, metrics);
+        this._renderPlayingScene(ctx, this.worldClock, metrics);
         this._renderOverlayCard(ctx, {
           title: 'Grand Victory!',
           accent: '#ffd166',
@@ -153,7 +213,7 @@ export class Game {
 
   /**
    * Handles high-level keyboard actions for navigating game states.
-   * Gameplay movement controls will be added in Phase 3.
+   * Movement keys are read continuously from `this.inputManager`.
    *
    * @param {string} key - Normalized KeyboardEvent.key value.
    * @returns {boolean} True if an action/transition was triggered.
@@ -246,7 +306,6 @@ export class Game {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Subtle animated sea-chart grid lines
     ctx.save();
     ctx.strokeStyle = 'rgba(158, 197, 214, 0.08)';
     ctx.lineWidth = 1;
@@ -350,46 +409,74 @@ export class Game {
   }
 
   /**
-   * Renders the Phase 2 Playing state preview.
+   * Renders the Phase 3 playable arena with the explorer, floor grid,
+   * boundary frame, and controls banner.
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} stateTime
    * @param {{fps: number}} [metrics]
    */
-  _renderPlayingPreview(ctx, stateTime, metrics) {
-    this._drawOceanGrid(ctx, this.worldClock);
+  _renderPlayingScene(ctx, stateTime, metrics) {
+    const playW = this.playBounds.maxX - this.playBounds.minX;
+    const playH = this.playBounds.maxY - this.playBounds.minY;
 
-    const cx = CANVAS_WIDTH / 2;
-    const cy = CANVAS_HEIGHT / 2;
+    // Sandy exploration ground inside playable bounds
+    const floorGrad = ctx.createLinearGradient(0, 0, 0, playH);
+    floorGrad.addColorStop(0, '#d8c08e');
+    floorGrad.addColorStop(1, '#c3a46b');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, 0, playW, playH);
 
-    // Gentle placeholder island silhouette until tilemaps arrive in Phase 4
+    // Subtle tile reference grid to highlight smooth movement speed
     ctx.save();
-    ctx.fillStyle = 'rgba(214, 183, 120, 0.16)';
-    ctx.strokeStyle = 'rgba(226, 184, 87, 0.35)';
+    ctx.strokeStyle = 'rgba(92, 68, 34, 0.14)';
+    ctx.lineWidth = 1;
+    for (let x = 48; x < playW; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, playH);
+      ctx.stroke();
+    }
+    for (let y = 48; y < playH; y += 48) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(playW, y);
+      ctx.stroke();
+    }
+
+    // Playable boundary frame
+    ctx.strokeStyle = '#5c4422';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, playW - 4, playH - 4);
+
+    // Center compass rose watermark on the sand
+    ctx.strokeStyle = 'rgba(92, 68, 34, 0.2)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(cx - 240, cy - 125, 480, 250, 24);
-    ctx.fill();
+    ctx.arc(playW / 2, playH / 2, 70, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
-    this._drawCompassEmblem(ctx, cx, cy - 32, 46, this.compassAngle);
+    // Render explorer entity
+    this.player.render(ctx);
 
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f4ead5';
-    ctx.font = 'bold 24px "Segoe UI", system-ui, sans-serif';
+    // Top-left stage & controls pill
+    ctx.save();
+    ctx.fillStyle = 'rgba(13, 27, 42, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(12, 12, 390, 34, 8);
+    ctx.fill();
+    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#f8e6b8';
+    ctx.textAlign = 'left';
     ctx.fillText(
-      `Stage ${this.levelNumber} · Core Engine Active`,
-      cx,
-      cy + 46
+      `Stage ${this.levelNumber} · WASD / Arrows: Move · P / ESC: Pause`,
+      24,
+      33
     );
 
-    ctx.fillStyle = '#9ec5d6';
-    ctx.font = '15px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(
-      'P / ESC: Pause  ·  1: Stage Clear  ·  2: Game Over  ·  3: Victory',
-      cx,
-      cy + 80
-    );
+    // Top-right mini directional compass readout
+    this._drawCompassEmblem(ctx, playW - 36, 36, 22, this.compassAngle);
+    ctx.restore();
 
     void stateTime;
     this._drawStatusBar(ctx, metrics);
@@ -447,16 +534,20 @@ export class Game {
       ? `${viewport.displayWidth}x${viewport.displayHeight} @ ${viewport.dpr}x`
       : `${CANVAS_WIDTH}x${CANVAS_HEIGHT}`;
     const fpsText = metrics ? `${metrics.fps} FPS` : '-- FPS';
+    const posText =
+      this.stateManager.currentState === GAME_STATES.PLAYING
+        ? ` · Pos (${Math.round(this.player.x)}, ${Math.round(this.player.y)})`
+        : '';
 
     ctx.save();
-    ctx.fillStyle = 'rgba(9, 17, 30, 0.72)';
-    ctx.fillRect(0, CANVAS_HEIGHT - 30, CANVAS_WIDTH, 30);
+    ctx.fillStyle = 'rgba(9, 17, 30, 0.85)';
+    ctx.fillRect(0, CANVAS_HEIGHT - STATUS_BAR_HEIGHT, CANVAS_WIDTH, STATUS_BAR_HEIGHT);
 
     ctx.font = '12px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#9ec5d6';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `${GAME_TITLE} v${GAME_VERSION} · State: ${this.stateManager.currentState}`,
+      `${GAME_TITLE} v${GAME_VERSION} · State: ${this.stateManager.currentState}${posText}`,
       16,
       CANVAS_HEIGHT - 11
     );
