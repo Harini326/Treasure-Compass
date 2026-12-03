@@ -17,6 +17,7 @@ body {
 }
 
 #game-shell {
+  position: relative;
   width: 100vw;
   height: 100vh;
   display: flex;
@@ -32,4 +33,58 @@ body {
   box-shadow: 0 20px 55px rgba(0, 0, 0, 0.6);
   background-color: #0d1b2a;
   cursor: pointer;
+  touch-action: none;
+}
+
+#touch-controls {
+  display: none;
+  position: absolute;
+  inset: auto 16px 16px 16px;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 10;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 760px) {
+  #touch-controls {
+    display: flex;
+  }
+}
+
+.touch-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 42px);
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-left { grid-column: 1; grid-row: 2; }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down { grid-column: 2; grid-row: 3; }
+
+.touch-actions {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  min-width: 46px;
+  height: 46px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(226, 184, 87, 0.65);
+  background: rgba(13, 27, 42, 0.78);
+  color: #f8e6b8;
+  font-weight: 700;
+  font-size: 12px;
+  user-select: none;
+  touch-action: none;
+}
+
+.touch-btn:active {
+  background: rgba(226, 184, 87, 0.35);
 }

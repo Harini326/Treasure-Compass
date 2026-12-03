@@ -21,7 +21,13 @@ import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { ScoreSystem } from '../systems/ScoreSystem.js';
 import { FogOfWar } from '../world/FogOfWar.js';
 import { TileMap } from '../world/TileMap.js';
-import { getTileDef } from '../world/tiles.js';
+import {
+  drawCompassWidget,
+  drawMinimap,
+  drawOverlayCard,
+  drawTitleScreen,
+  drawTopHud,
+} from '../ui/HudRenderer.js';
 import { Camera } from './Camera.js';
 import { GameLoop } from './GameLoop.js';
 import { InputManager } from './InputManager.js';
@@ -379,6 +385,7 @@ export class Game {
           title: 'Game Paused',
           accent: '#e2b857',
           subtitle: 'Expedition halted safely.',
+          statsLine: `Score: ${this.scoreSystem.score} · Explored: ${Math.round(this.fogOfWar.getExploredRatio() * 100)}%`,
           hints: ['Press P or ESC to Resume', 'Press Q to Return to Title'],
           pulse: Math.sin(stateTime * 3) * 0.5 + 0.5,
         });
@@ -394,7 +401,8 @@ export class Game {
         this._renderOverlayCard(ctx, {
           title: `Stage ${this.levelNumber} Complete!`,
           accent: '#63d471',
-          subtitle: 'All charted treasures recovered.',
+          subtitle: `${this.levelConfig?.name ?? ''} cleared! (+1 HP Restored)`,
+          statsLine: `Score: ${this.scoreSystem.score} · Explored: ${Math.round(this.fogOfWar.getExploredRatio() * 100)}%`,
           hints: ['Press ENTER for Next Stage', 'Press Q to Return to Title'],
           pulse: Math.sin(stateTime * 3) * 0.5 + 0.5,
         });
@@ -411,6 +419,7 @@ export class Game {
           title: 'Expedition Lost',
           accent: '#e05a47',
           subtitle: 'Your compass faded into the depths.',
+          statsLine: `Final Score: ${this.scoreSystem.score} · Best: ${this.scoreSystem.highScore}`,
           hints: ['Press ENTER or R to Retry', 'Press Q to Return to Title'],
           pulse: Math.sin(stateTime * 3) * 0.5 + 0.5,
         });
@@ -426,7 +435,8 @@ export class Game {
         this._renderOverlayCard(ctx, {
           title: 'Grand Victory!',
           accent: '#ffd166',
-          subtitle: 'Every relic of the Treasure Compass claimed!',
+          subtitle: 'All four islands conquered & every relic claimed!',
+          statsLine: `Final Score: ${this.scoreSystem.score} · Best: ${this.scoreSystem.highScore}`,
           hints: ['Press ENTER to Play Again', 'Press Q to Return to Title'],
           pulse: Math.sin(stateTime * 3) * 0.5 + 0.5,
         });
@@ -691,22 +701,7 @@ export class Game {
    */
   _renderTitleScreen(ctx, stateTime, metrics) {
     this._drawOceanGrid(ctx, stateTime);
-
-    const cx = CANVAS_WIDTH / 2;
-    const cy = CANVAS_HEIGHT / 2 - 42;
-
-    this._drawCompassEmblem(ctx, cx, cy, 74, this.compassAngle);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f8e6b8';
-    ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(GAME_TITLE, cx, cy + 130);
-
-    const pulseAlpha = 0.65 + 0.35 * Math.sin(stateTime * 3.5);
-    ctx.fillStyle = `rgba(226, 184, 87, ${pulseAlpha.toFixed(2)})`;
-    ctx.font = '600 19px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('Press ENTER or Click to Start Adventure', cx, cy + 174);
-
+    drawTitleScreen(ctx, this, stateTime);
     this._drawStatusBar(ctx, metrics);
   }
 
@@ -715,52 +710,11 @@ export class Game {
    * @param {CanvasRenderingContext2D} ctx
    */
   _drawTopHud(ctx) {
-    const tileCoords = this.tileMap.worldToTile(this.player.x, this.player.y);
-    const currentTile = this.tileMap.getTile(tileCoords.col, tileCoords.row);
-    const tileDef = getTileDef(currentTile);
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(9, 17, 30, 0.92)';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, TOP_HUD_HEIGHT);
-
-    ctx.strokeStyle = 'rgba(226, 184, 87, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, TOP_HUD_HEIGHT - 0.5);
-    ctx.lineTo(CANVAS_WIDTH, TOP_HUD_HEIGHT - 0.5);
-    ctx.stroke();
-
-    const foundCount = this.treasures.filter((t) => t.isOpened()).length;
-    const totalCount = this.treasures.length;
-
-    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#f8e6b8';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `HP ${this.player.hp}/${this.player.maxHp} · Stage ${this.levelNumber} · Score ${this.scoreSystem.score} · Treasures ${foundCount}/${totalCount}`,
-      16,
-      19
-    );
-
-    const distLabel = Number.isFinite(this.compass.distance)
-      ? `${Math.round(this.compass.distance / 48)}m`
-      : '0m';
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = this.compass.getTemperatureColor();
-    ctx.fillText(
-      `Compass: ${this.compass.temperature} (${distLabel})`,
-      CANVAS_WIDTH - 48,
-      19
-    );
-
-    this._drawCompassEmblem(ctx, CANVAS_WIDTH - 22, TOP_HUD_HEIGHT / 2, 11, this.compassAngle);
-    ctx.restore();
-    void tileDef;
+    drawTopHud(ctx, this);
   }
 
   /**
-   * Renders the Phase 4 tilemap world, explorer, top HUD, and bottom status bar.
+   * Renders the active tilemap world, entities, HUD, Compass dial, Minimap, and status bar.
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} stateTime
    * @param {{fps: number}} [metrics]
@@ -803,6 +757,9 @@ export class Game {
     this.scoreSystem.renderPopups(ctx);
     ctx.restore();
 
+    drawMinimap(ctx, this);
+    drawCompassWidget(ctx, this);
+
     void stateTime;
     this._drawStatusBar(ctx, metrics);
   }
@@ -810,42 +767,10 @@ export class Game {
   /**
    * Renders a centered modal card for Pause, Level Complete, Game Over, and Victory.
    * @param {CanvasRenderingContext2D} ctx
-   * @param {{title: string, accent: string, subtitle: string, hints: string[], pulse: number}} card
+   * @param {{title: string, accent: string, subtitle: string, statsLine?: string, hints: string[], pulse: number}} card
    */
   _renderOverlayCard(ctx, card) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(7, 15, 25, 0.72)';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-    const w = 460;
-    const h = 230;
-    const x = (CANVAS_WIDTH - w) / 2;
-    const y = (CANVAS_HEIGHT - h) / 2;
-
-    ctx.fillStyle = 'rgba(13, 27, 42, 0.95)';
-    ctx.strokeStyle = card.accent;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 16);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = card.accent;
-    ctx.font = 'bold 30px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(card.title, CANVAS_WIDTH / 2, y + 66);
-
-    ctx.fillStyle = '#d8dee9';
-    ctx.font = '16px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(card.subtitle, CANVAS_WIDTH / 2, y + 106);
-
-    ctx.fillStyle = `rgba(248, 230, 184, ${(0.72 + 0.28 * card.pulse).toFixed(2)})`;
-    ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
-    card.hints.forEach((hint, idx) => {
-      ctx.fillText(hint, CANVAS_WIDTH / 2, y + 152 + idx * 28);
-    });
-
-    ctx.restore();
+    drawOverlayCard(ctx, card);
   }
 
   /**
