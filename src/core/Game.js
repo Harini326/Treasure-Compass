@@ -10,6 +10,7 @@ import {
 import { Player } from '../entities/Player.js';
 import { TreasureChest } from '../entities/TreasureChest.js';
 import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
+import { CompassSystem } from '../systems/CompassSystem.js';
 import { TileMap } from '../world/TileMap.js';
 import { getTileDef } from '../world/tiles.js';
 import { Camera } from './Camera.js';
@@ -60,6 +61,7 @@ export class Game {
       x: this.tileMap.spawnPoint.x,
       y: this.tileMap.spawnPoint.y,
     });
+    this.compass = new CompassSystem();
     this.treasures = [];
     this._resetWorldEntities();
     this.camera.snapTo(this.player.x, this.player.y);
@@ -147,7 +149,8 @@ export class Game {
 
         this.player.update(dt, moveInput, this.playBounds, this.tileMap, activeDigTarget);
         this.camera.update(dt, this.player.x, this.player.y);
-        this.compassAngle = this.player.facingAngle + Math.PI / 2;
+        this.compass.update(dt, this.player.x, this.player.y, this.treasures);
+        this.compassAngle = this.compass.angle;
 
         if (
           this.treasures.length > 0 &&
@@ -490,16 +493,21 @@ export class Game {
       19
     );
 
+    const distLabel = Number.isFinite(this.compass.distance)
+      ? `${Math.round(this.compass.distance / 48)}m`
+      : '0m';
+
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#9ec5d6';
+    ctx.fillStyle = this.compass.getTemperatureColor();
     ctx.fillText(
-      `Terrain: ${tileDef.label} (${Math.round(this.player.terrainSpeedMultiplier * 100)}%)`,
+      `Compass: ${this.compass.temperature} (${distLabel})`,
       CANVAS_WIDTH - 48,
       19
     );
 
     this._drawCompassEmblem(ctx, CANVAS_WIDTH - 22, TOP_HUD_HEIGHT / 2, 11, this.compassAngle);
     ctx.restore();
+    void tileDef;
   }
 
   /**
