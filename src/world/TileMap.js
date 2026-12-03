@@ -14,7 +14,7 @@ export class TileMap {
    * @param {number} [options.tileSize] - Square tile size in world pixels.
    * @param {{ x: number, y: number }} [options.spawnPoint] - Default player spawn in world px.
    */
-  constructor({ grid, tileSize = TILE_SIZE, spawnPoint = null }) {
+  constructor({ grid, tileSize = TILE_SIZE, spawnPoint = null, treasureSpots = [] }) {
     if (!Array.isArray(grid) || grid.length === 0 || grid[0].length === 0) {
       throw new Error('TileMap requires a non-empty 2D grid.');
     }
@@ -37,11 +37,12 @@ export class TileMap {
       Math.floor(this.cols / 2),
       Math.floor(this.rows / 2)
     );
+    this.treasureSpots = treasureSpots;
   }
 
   /**
    * Parses an array of equal-length ASCII strings into a TileMap instance.
-   * `'P'` marks the player spawn position on a walkable SAND tile.
+   * `'P'` marks player spawn on SAND; `'X'` marks buried treasure spots on SAND.
    *
    * @param {string[]} rows - ASCII map layout strings.
    * @param {number} [tileSize]
@@ -54,6 +55,7 @@ export class TileMap {
 
     const expectedCols = rows[0].length;
     let spawnTile = null;
+    const treasureSpots = [];
 
     const grid = rows.map((line, r) => {
       if (line.length !== expectedCols) {
@@ -66,6 +68,14 @@ export class TileMap {
         const ch = line[c];
         if (ch === 'P') {
           spawnTile = { col: c, row: r };
+          rowTiles.push(TILE_TYPES.SAND);
+        } else if (ch === 'X') {
+          treasureSpots.push({
+            col: c,
+            row: r,
+            x: (c + 0.5) * tileSize,
+            y: (r + 0.5) * tileSize,
+          });
           rowTiles.push(TILE_TYPES.SAND);
         } else {
           rowTiles.push(SYMBOL_TO_TILE[ch] ?? TILE_TYPES.WATER);
@@ -81,7 +91,7 @@ export class TileMap {
         }
       : null;
 
-    return new TileMap({ grid, tileSize, spawnPoint });
+    return new TileMap({ grid, tileSize, spawnPoint, treasureSpots });
   }
 
   /**

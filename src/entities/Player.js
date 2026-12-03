@@ -48,6 +48,7 @@ export class Player {
     this.facingAngle = Math.PI / 2;
     this.walkCycle = 0;
     this.isMoving = false;
+    this.isDigging = false;
     this.terrainSpeedMultiplier = 1.0;
 
     this.anim = new AnimationController(
@@ -77,6 +78,7 @@ export class Player {
     this.facingAngle = Math.PI / 2;
     this.walkCycle = 0;
     this.isMoving = false;
+    this.isDigging = false;
     this.terrainSpeedMultiplier = 1.0;
 
     this.anim = new AnimationController(
@@ -106,13 +108,16 @@ export class Player {
     dt,
     moveInput = { x: 0, y: 0 },
     bounds = { minX: 0, minY: 0, maxX: CANVAS_WIDTH, maxY: CANVAS_HEIGHT },
-    tileMap = null
+    tileMap = null,
+    isDigging = false
   ) {
+    this.isDigging = isDigging;
     this.terrainSpeedMultiplier = tileMap
       ? tileMap.getSpeedMultiplierAt(this.x, this.y)
       : 1.0;
 
-    const effectiveMaxSpeed = this.speed * this.terrainSpeedMultiplier;
+    const effectiveMaxSpeed =
+      this.speed * this.terrainSpeedMultiplier * (isDigging ? 0.25 : 1);
     const inputLength = Math.hypot(moveInput.x, moveInput.y);
     const hasInput = inputLength > 0.001;
 
@@ -155,7 +160,9 @@ export class Player {
 
     const activeSpeed = Math.hypot(this.vx, this.vy);
     this.isMoving = activeSpeed > 4;
-    if (this.isMoving) {
+    if (this.isDigging) {
+      this.anim.play('dig');
+    } else if (this.isMoving) {
       this.walkCycle += dt * 10 * (activeSpeed / Math.max(1, this.speed));
       this.anim.play('walk');
     } else {

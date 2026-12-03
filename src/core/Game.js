@@ -8,6 +8,7 @@ import {
   TOP_HUD_HEIGHT,
 } from '../config/constants.js';
 import { Player } from '../entities/Player.js';
+import { TreasureChest } from '../entities/TreasureChest.js';
 import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
 import { TileMap } from '../world/TileMap.js';
 import { getTileDef } from '../world/tiles.js';
@@ -59,6 +60,8 @@ export class Game {
       x: this.tileMap.spawnPoint.x,
       y: this.tileMap.spawnPoint.y,
     });
+    this.treasures = [];
+    this._resetWorldEntities();
     this.camera.snapTo(this.player.x, this.player.y);
 
     this._registerStates();
@@ -71,11 +74,27 @@ export class Game {
   }
 
   /**
-   * Resets the player to the active map's spawn point.
+   * Resets the player and level treasures to their initial state.
    */
   _resetPlayerPosition() {
     this.player.reset(this.tileMap.spawnPoint.x, this.tileMap.spawnPoint.y);
     this.camera.snapTo(this.player.x, this.player.y);
+  }
+
+  /**
+   * Rebuilds treasure chests and resets player for a fresh stage attempt.
+   */
+  _resetWorldEntities() {
+    this.treasures = this.tileMap.treasureSpots.map(
+      (spot, idx) =>
+        new TreasureChest({
+          id: `chest-${idx + 1}`,
+          x: spot.x,
+          y: spot.y,
+          name: `Relic Chest #${idx + 1}`,
+        })
+    );
+    this._resetPlayerPosition();
   }
 
   /**
@@ -86,7 +105,7 @@ export class Game {
       onEnter: () => {
         this.levelNumber = 1;
         this.inputManager.clear();
-        this._resetPlayerPosition();
+        this._resetWorldEntities();
       },
       onExit: () => {
         this.inputManager.clear();
@@ -103,7 +122,7 @@ export class Game {
     this.stateManager.register(GAME_STATES.PLAYING, {
       onEnter: (_payload, fromState) => {
         if (fromState !== GAME_STATES.PAUSED) {
-          this._resetPlayerPosition();
+          this._resetWorldEntities();
         }
       },
       onExit: () => {
@@ -112,9 +131,30 @@ export class Game {
       onUpdate: (dt) => {
         this.worldClock += dt;
         const moveInput = this.inputManager.getMovementVector();
-        this.player.update(dt, moveInput, this.playBounds, this.tileMap);
+        const isDigHeld = this.inputManager.isAnyDown('e', ' ');
+
+        let activeDigTarget = false;
+        for (const chest of this.treasures) {
+          const nearby = !chest.isOpened() && chest.isInRange(this.player.x, this.player.y);
+          if (nearby && isDigHeld) {
+            activeDigTarget = true;
+          }
+          const justOpened = chest.update(dt, nearby, isDigHeld);
+          if (justOpened) {
+            this.camera.addShake(0.35);
+          }
+        }
+
+        this.player.update(dt, moveInput, this.playBounds, this.tileMap, activeDigTarget);
         this.camera.update(dt, this.player.x, this.player.y);
         this.compassAngle = this.player.facingAngle + Math.PI / 2;
+
+        if (
+          this.treasures.length > 0 &&
+          this.treasures.every((chest) => chest.isOpened())
+        ) {
+          this.stateManager.transition(GAME_STATES.LEVEL_COMPLETE);
+        }
       },
       onRender: (ctx, _alpha, stateTime, metrics) => {
         this._renderPlayingScene(ctx, stateTime, metrics);
@@ -438,11 +478,14 @@ export class Game {
     ctx.lineTo(CANVAS_WIDTH, TOP_HUD_HEIGHT - 0.5);
     ctx.stroke();
 
+    const foundCount = this.treasures.filter((t) => t.isOpened()).length;
+    const totalCount = this.treasures.length;
+
     ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#f8e6b8';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `Stage ${this.levelNumber} · WASD / Arrows: Move · P / ESC: Pause`,
+      `Stage ${this.levelNumber} · Treasures ${foundCount}/${totalCount} · Hold E/Space: Dig`,
       16,
       19
     );
@@ -480,6 +523,10 @@ export class Game {
     ctx.translate(offset.x, TOP_HUD_HEIGHT + offset.y);
 
     this.tileMap.render(ctx, this.worldClock, viewRect);
+    for (const chest of this.treasures) {
+      const nearby = !chest.isOpened() && chest.isInRange(this.player.x, this.player.y);
+      chest.render(ctx, this.worldClock, nearby);
+    }
     this.player.render(ctx);
     ctx.restore();
 

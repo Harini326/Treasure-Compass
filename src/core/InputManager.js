@@ -6,11 +6,12 @@
  * clears state on window blur so keys never get stuck.
  */
 
-const MOVEMENT_KEYS = new Set([
+const PREVENT_DEFAULT_KEYS = new Set([
   'w',
   'a',
   's',
   'd',
+  ' ',
   'arrowup',
   'arrowdown',
   'arrowleft',
@@ -109,7 +110,7 @@ export class InputManager {
 
     this._onKeyDown = (event) => {
       const normalized = InputManager.normalizeKey(event.key);
-      if (MOVEMENT_KEYS.has(normalized) && typeof event.preventDefault === 'function') {
+      if (PREVENT_DEFAULT_KEYS.has(normalized) && typeof event.preventDefault === 'function') {
         event.preventDefault();
       }
       this.setKey(normalized, true);
