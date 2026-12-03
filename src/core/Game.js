@@ -17,6 +17,7 @@ import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
 import { CombatSystem } from '../systems/CombatSystem.js';
 import { CompassSystem } from '../systems/CompassSystem.js';
 import { ScoreSystem } from '../systems/ScoreSystem.js';
+import { FogOfWar } from '../world/FogOfWar.js';
 import { TileMap } from '../world/TileMap.js';
 import { getTileDef } from '../world/tiles.js';
 import { Camera } from './Camera.js';
@@ -70,6 +71,11 @@ export class Game {
     this.compass = new CompassSystem();
     this.combatSystem = new CombatSystem();
     this.scoreSystem = new ScoreSystem();
+    this.fogOfWar = new FogOfWar({
+      cols: this.tileMap.cols,
+      rows: this.tileMap.rows,
+      tileSize: this.tileMap.tileSize,
+    });
     this.treasures = [];
     this.collectibles = [];
     this.hazards = [];
@@ -92,6 +98,8 @@ export class Game {
    */
   _resetPlayerPosition() {
     this.player.reset(this.tileMap.spawnPoint.x, this.tileMap.spawnPoint.y);
+    this.fogOfWar?.reset();
+    this.fogOfWar?.revealAround(this.player.x, this.player.y);
     this.camera.snapTo(this.player.x, this.player.y);
   }
 
@@ -267,6 +275,8 @@ export class Game {
         }
 
         this.camera.update(dt, this.player.x, this.player.y);
+        const revealRadius = this.compass.boostTimer > 0 ? 6.2 : 4.8;
+        this.fogOfWar.revealAround(this.player.x, this.player.y, revealRadius);
         this.compass.update(dt, this.player.x, this.player.y, this.treasures, interference);
         this.compassAngle = this.compass.angle;
 
@@ -707,6 +717,7 @@ export class Game {
     }
     this.player.render(ctx);
     this.combatSystem.render(ctx);
+    this.fogOfWar.render(ctx, viewRect);
     this.scoreSystem.renderPopups(ctx);
     ctx.restore();
 
