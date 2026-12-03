@@ -87,11 +87,23 @@ export function clampEntityToBounds(entity, bounds) {
  * @param {{ minX: number, minY: number, maxX: number, maxY: number } | null} [bounds]
  * @returns {{ collidedX: boolean, collidedY: boolean }}
  */
-export function moveAndResolve(entity, dx, dy, tileMap = null, bounds = null) {
+export function moveAndResolve(
+  entity,
+  dx,
+  dy,
+  tileMap = null,
+  bounds = null,
+  extraSolids = []
+) {
   let collidedX = false;
   let collidedY = false;
   const halfW = entity.width / 2;
   const halfH = entity.height / 2;
+
+  const getObstacles = () => {
+    const solids = tileMap ? tileMap.getSolidRectsInBounds(getEntityRect(entity)) : [];
+    return extraSolids.length > 0 ? solids.concat(extraSolids) : solids;
+  };
 
   // 1. Resolve horizontal axis
   if (dx !== 0) {
@@ -102,8 +114,8 @@ export function moveAndResolve(entity, dx, dy, tileMap = null, bounds = null) {
       if (boundHit.hitX) collidedX = true;
     }
 
-    if (tileMap) {
-      const solids = tileMap.getSolidRectsInBounds(getEntityRect(entity));
+    if (tileMap || extraSolids.length > 0) {
+      const solids = getObstacles();
       for (const solid of solids) {
         if (!rectsOverlap(getEntityRect(entity), solid)) continue;
 
@@ -127,8 +139,8 @@ export function moveAndResolve(entity, dx, dy, tileMap = null, bounds = null) {
       if (boundHit.hitY) collidedY = true;
     }
 
-    if (tileMap) {
-      const solids = tileMap.getSolidRectsInBounds(getEntityRect(entity));
+    if (tileMap || extraSolids.length > 0) {
+      const solids = getObstacles();
       for (const solid of solids) {
         if (!rectsOverlap(getEntityRect(entity), solid)) continue;
 

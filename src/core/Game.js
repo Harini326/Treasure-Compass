@@ -8,6 +8,8 @@ import {
   TOP_HUD_HEIGHT,
 } from '../config/constants.js';
 import { Collectible, COLLECTIBLE_DEFS, COLLECTIBLE_TYPES } from '../entities/Collectible.js';
+import { Gate } from '../entities/Gate.js';
+import { RollingHazard, SpikeTrap } from '../entities/Hazard.js';
 import { Player } from '../entities/Player.js';
 import { TreasureChest } from '../entities/TreasureChest.js';
 import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
@@ -67,6 +69,8 @@ export class Game {
     this.scoreSystem = new ScoreSystem();
     this.treasures = [];
     this.collectibles = [];
+    this.hazards = [];
+    this.gates = [];
     this._resetWorldEntities();
     this.camera.snapTo(this.player.x, this.player.y);
 
@@ -108,6 +112,19 @@ export class Game {
           x: spot.x,
           y: spot.y,
         })
+    );
+    this.hazards = (this.tileMap.hazardSpots || []).map((spot, idx) =>
+      spot.type === 'ROLLING'
+        ? new RollingHazard({ id: `hazard-${idx + 1}`, x: spot.x, y: spot.y })
+        : new SpikeTrap({
+            id: `hazard-${idx + 1}`,
+            x: spot.x,
+            y: spot.y,
+            phaseOffset: idx * 0.8,
+          })
+    );
+    this.gates = (this.tileMap.gateSpots || []).map(
+      (spot, idx) => new Gate({ id: `gate-${idx + 1}`, x: spot.x, y: spot.y })
     );
     this._resetPlayerPosition();
   }
@@ -180,8 +197,39 @@ export class Game {
           this.player.tryDash(moveInput);
         }
 
+        for (const gate of this.gates) {
+          if (gate.tryUnlock(this.player)) {
+            this.scoreSystem.spawnPopup('Gate Unlocked!', gate.x, gate.y - 16, '#f9c74f');
+            this.camera.addShake(0.25);
+          }
+        }
+
+        const gateSolids = this.gates
+          .map((g) => g.getSolidRect())
+          .filter(Boolean);
+
+        for (const hazard of this.hazards) {
+          hazard.update(dt, this.tileMap);
+          if (hazard.hitsPlayer(this.player.x, this.player.y)) {
+            const dx = this.player.x - hazard.x;
+            const dy = this.player.y - hazard.y;
+            const d = Math.hypot(dx, dy) || 1;
+            if (this.player.takeDamage(1, (dx / d) * 240, (dy / d) * 240)) {
+              this.camera.addShake(0.45);
+              this.scoreSystem.spawnPopup('-1 HP', this.player.x, this.player.y - 18, '#ef476f');
+            }
+          }
+        }
+
         this.scoreSystem.update(dt);
-        this.player.update(dt, moveInput, this.playBounds, this.tileMap, activeDigTarget);
+        this.player.update(
+          dt,
+          moveInput,
+          this.playBounds,
+          this.tileMap,
+          activeDigTarget,
+          gateSolids
+        );
         this.camera.update(dt, this.player.x, this.player.y);
         this.compass.update(dt, this.player.x, this.player.y, this.treasures);
         this.compassAngle = this.compass.angle;
@@ -570,6 +618,12 @@ export class Game {
     ctx.translate(offset.x, TOP_HUD_HEIGHT + offset.y);
 
     this.tileMap.render(ctx, this.worldClock, viewRect);
+    for (const gate of this.gates) {
+      gate.render(ctx);
+    }
+    for (const hazard of this.hazards) {
+      hazard.render(ctx);
+    }
     for (const chest of this.treasures) {
       const nearby = !chest.isOpened() && chest.isInRange(this.player.x, this.player.y);
       chest.render(ctx, this.worldClock, nearby);

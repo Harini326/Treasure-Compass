@@ -187,7 +187,8 @@ export class Player {
     moveInput = { x: 0, y: 0 },
     bounds = { minX: 0, minY: 0, maxX: CANVAS_WIDTH, maxY: CANVAS_HEIGHT },
     tileMap = null,
-    isDigging = false
+    isDigging = false,
+    extraSolids = []
   ) {
     this.isDigging = isDigging && this.dashTimer <= 0;
 
@@ -246,7 +247,8 @@ export class Player {
       this.vx * dt,
       this.vy * dt,
       tileMap,
-      bounds
+      bounds,
+      extraSolids
     );
 
     const activeSpeed = Math.hypot(this.vx, this.vy);

@@ -20,6 +20,9 @@ export class TileMap {
     spawnPoint = null,
     treasureSpots = [],
     itemSpots = [],
+    hazardSpots = [],
+    gateSpots = [],
+    enemySpots = [],
   }) {
     if (!Array.isArray(grid) || grid.length === 0 || grid[0].length === 0) {
       throw new Error('TileMap requires a non-empty 2D grid.');
@@ -45,12 +48,16 @@ export class TileMap {
     );
     this.treasureSpots = treasureSpots;
     this.itemSpots = itemSpots;
+    this.hazardSpots = hazardSpots;
+    this.gateSpots = gateSpots;
+    this.enemySpots = enemySpots;
   }
 
   /**
    * Parses an array of equal-length ASCII strings into a TileMap instance.
-   * `'P'` = spawn, `'X'` = treasure chest, `'c'` = coin, `'g'` = gem,
-   * `'s'` = compass shard, `'h'` = potion, `'k'` = key.
+   * `'P'` = spawn, `'X'` = treasure chest, `'c/g/s/h/k'` = items,
+   * `'^'` = spike trap, `'R'` = rolling hazard, `'L'` = locked gate,
+   * `'E'` = scout enemy, `'S'` = shadow stalker, `'C'` = cursed totem.
    *
    * @param {string[]} rows - ASCII map layout strings.
    * @param {number} [tileSize]
@@ -65,7 +72,11 @@ export class TileMap {
     let spawnTile = null;
     const treasureSpots = [];
     const itemSpots = [];
+    const hazardSpots = [];
+    const gateSpots = [];
+    const enemySpots = [];
     const itemMap = { c: 'COIN', g: 'GEM', s: 'SHARD', h: 'POTION', k: 'KEY' };
+    const enemyMap = { E: 'SCOUT', S: 'STALKER', C: 'TOTEM' };
 
     const grid = rows.map((line, r) => {
       if (line.length !== expectedCols) {
@@ -76,25 +87,31 @@ export class TileMap {
       const rowTiles = [];
       for (let c = 0; c < line.length; c += 1) {
         const ch = line[c];
+        const cx = (c + 0.5) * tileSize;
+        const cy = (r + 0.5) * tileSize;
         if (ch === 'P') {
           spawnTile = { col: c, row: r };
           rowTiles.push(TILE_TYPES.SAND);
         } else if (ch === 'X') {
-          treasureSpots.push({
-            col: c,
-            row: r,
-            x: (c + 0.5) * tileSize,
-            y: (r + 0.5) * tileSize,
-          });
+          treasureSpots.push({ col: c, row: r, x: cx, y: cy });
           rowTiles.push(TILE_TYPES.SAND);
         } else if (itemMap[ch]) {
-          itemSpots.push({
+          itemSpots.push({ col: c, row: r, x: cx, y: cy, type: itemMap[ch] });
+          rowTiles.push(TILE_TYPES.GRASS);
+        } else if (ch === '^' || ch === 'R') {
+          hazardSpots.push({
             col: c,
             row: r,
-            x: (c + 0.5) * tileSize,
-            y: (r + 0.5) * tileSize,
-            type: itemMap[ch],
+            x: cx,
+            y: cy,
+            type: ch === '^' ? 'SPIKE' : 'ROLLING',
           });
+          rowTiles.push(TILE_TYPES.PATH);
+        } else if (ch === 'L') {
+          gateSpots.push({ col: c, row: r, x: cx, y: cy });
+          rowTiles.push(TILE_TYPES.PATH);
+        } else if (enemyMap[ch]) {
+          enemySpots.push({ col: c, row: r, x: cx, y: cy, type: enemyMap[ch] });
           rowTiles.push(TILE_TYPES.GRASS);
         } else {
           rowTiles.push(SYMBOL_TO_TILE[ch] ?? TILE_TYPES.WATER);
@@ -110,7 +127,16 @@ export class TileMap {
         }
       : null;
 
-    return new TileMap({ grid, tileSize, spawnPoint, treasureSpots, itemSpots });
+    return new TileMap({
+      grid,
+      tileSize,
+      spawnPoint,
+      treasureSpots,
+      itemSpots,
+      hazardSpots,
+      gateSpots,
+      enemySpots,
+    });
   }
 
   /**
