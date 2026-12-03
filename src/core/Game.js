@@ -16,6 +16,7 @@ import { TreasureChest } from '../entities/TreasureChest.js';
 import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
 import { CombatSystem } from '../systems/CombatSystem.js';
 import { CompassSystem } from '../systems/CompassSystem.js';
+import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { ScoreSystem } from '../systems/ScoreSystem.js';
 import { FogOfWar } from '../world/FogOfWar.js';
 import { TileMap } from '../world/TileMap.js';
@@ -71,6 +72,9 @@ export class Game {
     this.compass = new CompassSystem();
     this.combatSystem = new CombatSystem();
     this.scoreSystem = new ScoreSystem();
+    this.particles = new ParticleSystem(240);
+    this._dustCooldown = 0;
+    this._digParticleCooldown = 0;
     this.fogOfWar = new FogOfWar({
       cols: this.tileMap.cols,
       rows: this.tileMap.rows,
@@ -98,6 +102,7 @@ export class Game {
    */
   _resetPlayerPosition() {
     this.player.reset(this.tileMap.spawnPoint.x, this.tileMap.spawnPoint.y);
+    this.particles?.clear();
     this.fogOfWar?.reset();
     this.fogOfWar?.revealAround(this.player.x, this.player.y);
     this.camera.snapTo(this.player.x, this.player.y);
@@ -196,7 +201,16 @@ export class Game {
           const justOpened = chest.update(dt, nearby, isDigHeld);
           if (justOpened) {
             this.camera.addShake(0.35);
+            this.particles.emitTreasureBurst(chest.x, chest.y);
             this.scoreSystem.addPoints(chest.value, chest.x, chest.y, 'Treasure!', '#ffd166');
+          }
+        }
+
+        if (activeDigTarget) {
+          this._digParticleCooldown -= dt;
+          if (this._digParticleCooldown <= 0) {
+            this.particles.emitDigBurst(this.player.x, this.player.y);
+            this._digParticleCooldown = 0.14;
           }
         }
 
@@ -204,8 +218,10 @@ export class Game {
           if (item.update(dt, this.player.x, this.player.y)) {
             const def = COLLECTIBLE_DEFS[item.type] ?? COLLECTIBLE_DEFS[COLLECTIBLE_TYPES.COIN];
             this.scoreSystem.addPoints(def.points, item.x, item.y, null, def.color);
+            this.particles.emitBurst(item.x, item.y, 8, { colors: [def.color, '#ffffff'] });
             if (item.type === COLLECTIBLE_TYPES.SHARD) {
               this.compass.activateBoost(10);
+              this.particles.emitRing(this.player.x, this.player.y, '#c77dff', 56);
             } else if (item.type === COLLECTIBLE_TYPES.POTION) {
               this.player.heal(1);
             } else if (item.type === COLLECTIBLE_TYPES.KEY) {
@@ -255,6 +271,14 @@ export class Game {
           activeDigTarget,
           gateSolids
         );
+        if (this.player.isMoving || this.player.dashTimer > 0) {
+          this._dustCooldown -= dt;
+          if (this._dustCooldown <= 0) {
+            this.particles.emitDust(this.player.x, this.player.y);
+            this._dustCooldown = this.player.dashTimer > 0 ? 0.04 : 0.16;
+          }
+        }
+        this.particles.update(dt);
 
         let interference = 0;
         for (const enemy of this.enemies) {
@@ -481,6 +505,7 @@ export class Game {
     if (res.hits.length > 0) {
       this.camera.addShake(0.22);
       for (const hit of res.hits) {
+        this.particles.emitHitSparks(hit.enemy.x, hit.enemy.y, '#ffd166');
         if (hit.defeated) {
           this.scoreSystem.addPoints(
             hit.enemy.points,
@@ -717,6 +742,7 @@ export class Game {
     }
     this.player.render(ctx);
     this.combatSystem.render(ctx);
+    this.particles.render(ctx);
     this.fogOfWar.render(ctx, viewRect);
     this.scoreSystem.renderPopups(ctx);
     ctx.restore();
