@@ -1,3 +1,4 @@
+import { AudioManager } from '../audio/AudioManager.js';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -73,8 +74,10 @@ export class Game {
     this.combatSystem = new CombatSystem();
     this.scoreSystem = new ScoreSystem();
     this.particles = new ParticleSystem(240);
+    this.audio = new AudioManager();
     this._dustCooldown = 0;
     this._digParticleCooldown = 0;
+    this._compassPingCooldown = 0;
     this.fogOfWar = new FogOfWar({
       cols: this.tileMap.cols,
       rows: this.tileMap.rows,
@@ -202,6 +205,7 @@ export class Game {
           if (justOpened) {
             this.camera.addShake(0.35);
             this.particles.emitTreasureBurst(chest.x, chest.y);
+            this.audio.play('chestOpen');
             this.scoreSystem.addPoints(chest.value, chest.x, chest.y, 'Treasure!', '#ffd166');
           }
         }
@@ -210,7 +214,8 @@ export class Game {
           this._digParticleCooldown -= dt;
           if (this._digParticleCooldown <= 0) {
             this.particles.emitDigBurst(this.player.x, this.player.y);
-            this._digParticleCooldown = 0.14;
+            this.audio.play('dig');
+            this._digParticleCooldown = 0.16;
           }
         }
 
@@ -219,6 +224,7 @@ export class Game {
             const def = COLLECTIBLE_DEFS[item.type] ?? COLLECTIBLE_DEFS[COLLECTIBLE_TYPES.COIN];
             this.scoreSystem.addPoints(def.points, item.x, item.y, null, def.color);
             this.particles.emitBurst(item.x, item.y, 8, { colors: [def.color, '#ffffff'] });
+            this.audio.play(item.type.toLowerCase());
             if (item.type === COLLECTIBLE_TYPES.SHARD) {
               this.compass.activateBoost(10);
               this.particles.emitRing(this.player.x, this.player.y, '#c77dff', 56);
@@ -231,7 +237,9 @@ export class Game {
         }
 
         if (this.inputManager.isAnyDown('shift')) {
-          this.player.tryDash(moveInput);
+          if (this.player.tryDash(moveInput)) {
+            this.audio.play('dash');
+          }
         }
         if (this.inputManager.isAnyDown('j', 'f')) {
           this._performPlayerAttack();
@@ -240,6 +248,7 @@ export class Game {
 
         for (const gate of this.gates) {
           if (gate.tryUnlock(this.player)) {
+            this.audio.play('unlock');
             this.scoreSystem.spawnPopup('Gate Unlocked!', gate.x, gate.y - 16, '#f9c74f');
             this.camera.addShake(0.25);
           }
@@ -256,6 +265,7 @@ export class Game {
             const dy = this.player.y - hazard.y;
             const d = Math.hypot(dx, dy) || 1;
             if (this.player.takeDamage(1, (dx / d) * 240, (dy / d) * 240)) {
+              this.audio.play('hurt');
               this.camera.addShake(0.45);
               this.scoreSystem.spawnPopup('-1 HP', this.player.x, this.player.y - 18, '#ef476f');
             }
@@ -292,6 +302,7 @@ export class Game {
             const dy = this.player.y - enemy.y;
             const d = Math.hypot(dx, dy) || 1;
             if (this.player.takeDamage(1, (dx / d) * 260, (dy / d) * 260)) {
+              this.audio.play('hurt');
               this.camera.addShake(0.5);
               this.scoreSystem.spawnPopup('-1 HP', this.player.x, this.player.y - 18, '#ef476f');
             }
@@ -305,6 +316,7 @@ export class Game {
         this.compassAngle = this.compass.angle;
 
         if (!this.player.isAlive()) {
+          this.audio.play('gameOver');
           this.stateManager.transition(GAME_STATES.GAME_OVER);
           return;
         }
@@ -313,6 +325,7 @@ export class Game {
           this.treasures.length > 0 &&
           this.treasures.every((chest) => chest.isOpened())
         ) {
+          this.audio.play('levelClear');
           this.stateManager.transition(GAME_STATES.LEVEL_COMPLETE);
         }
       },
@@ -432,6 +445,11 @@ export class Game {
     const k = key.toLowerCase();
     const state = this.stateManager.currentState;
 
+    if (k === 'm') {
+      this.audio.toggleMute();
+      return true;
+    }
+
     if (state === GAME_STATES.TITLE) {
       if (k === 'enter' || k === ' ') {
         return this.stateManager.transition(GAME_STATES.PLAYING);
@@ -502,7 +520,9 @@ export class Game {
     );
     if (!res.triggered) return false;
 
+    this.audio.play('slash');
     if (res.hits.length > 0) {
+      this.audio.play('hit');
       this.camera.addShake(0.22);
       for (const hit of res.hits) {
         this.particles.emitHitSparks(hit.enemy.x, hit.enemy.y, '#ffd166');
