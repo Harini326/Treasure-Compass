@@ -14,6 +14,7 @@ import { RollingHazard, SpikeTrap } from '../entities/Hazard.js';
 import { Player } from '../entities/Player.js';
 import { TreasureChest } from '../entities/TreasureChest.js';
 import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
+import { CombatSystem } from '../systems/CombatSystem.js';
 import { CompassSystem } from '../systems/CompassSystem.js';
 import { ScoreSystem } from '../systems/ScoreSystem.js';
 import { TileMap } from '../world/TileMap.js';
@@ -67,6 +68,7 @@ export class Game {
       y: this.tileMap.spawnPoint.y,
     });
     this.compass = new CompassSystem();
+    this.combatSystem = new CombatSystem();
     this.scoreSystem = new ScoreSystem();
     this.treasures = [];
     this.collectibles = [];
@@ -207,6 +209,10 @@ export class Game {
         if (this.inputManager.isAnyDown('shift')) {
           this.player.tryDash(moveInput);
         }
+        if (this.inputManager.isAnyDown('j', 'f')) {
+          this._performPlayerAttack();
+        }
+        this.combatSystem.update(dt);
 
         for (const gate of this.gates) {
           if (gate.tryUnlock(this.player)) {
@@ -451,7 +457,39 @@ export class Game {
   }
 
   /**
-   * Handles pointer click/tap on the canvas for quick state progression.
+   * Triggers the explorer's directional compass-slash attack.
+   * @returns {boolean}
+   */
+  _performPlayerAttack() {
+    const res = this.combatSystem.triggerAttack(
+      this.player,
+      this.enemies,
+      this.compass.boostTimer > 0
+    );
+    if (!res.triggered) return false;
+
+    if (res.hits.length > 0) {
+      this.camera.addShake(0.22);
+      for (const hit of res.hits) {
+        if (hit.defeated) {
+          this.scoreSystem.addPoints(
+            hit.enemy.points,
+            hit.enemy.x,
+            hit.enemy.y,
+            'Defeated!',
+            '#ffd166'
+          );
+        }
+      }
+      if (res.drops.length > 0) {
+        this.collectibles.push(...res.drops);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Handles pointer click/tap on the canvas for quick state progression or attack.
    * @returns {boolean}
    */
   handlePointerAction() {
@@ -460,6 +498,9 @@ export class Game {
     }
     if (this.stateManager.currentState === GAME_STATES.PAUSED) {
       return this.stateManager.transition(GAME_STATES.PLAYING);
+    }
+    if (this.stateManager.currentState === GAME_STATES.PLAYING) {
+      return this._performPlayerAttack();
     }
     return false;
   }
@@ -665,6 +706,7 @@ export class Game {
       enemy.render(ctx);
     }
     this.player.render(ctx);
+    this.combatSystem.render(ctx);
     this.scoreSystem.renderPopups(ctx);
     ctx.restore();
 
