@@ -5,7 +5,7 @@
  */
 
 export const GAME_TITLE = 'Treasure Compass';
-export const GAME_VERSION = '0.1.0';
+export const GAME_VERSION = '1.0.0';
 
 /** Logical internal canvas resolution (16:9 widescreen). */
 export const CANVAS_WIDTH = 960;

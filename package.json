@@ -1,6 +1,6 @@
 {
   "name": "treasure-compass",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Treasure Compass — A 2D adventure game built with HTML5 Canvas, Modular ES6+ JS, Vite, Vitest, and Web Audio API.",
   "type": "module",
   "private": true,
