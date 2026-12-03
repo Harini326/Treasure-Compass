@@ -58,14 +58,15 @@ describe('Phase 2–4: Game Coordinator, Player & TileMap Integration', () => {
     expect(game.player.x).toBe(spawnX);
     expect(game.player.y).toBe(spawnY);
 
-    // Start PLAYING and walk right until stopped by the central ruin wall (col 9 starts at x = 432)
+    // Start PLAYING and walk right until stopped by the eastern ruin wall (col 23 starts at x = 1104)
     game.handleKeyDown('Enter');
     game.inputManager.setKey('d', true);
-    for (let i = 0; i < 120; i += 1) {
+    for (let i = 0; i < 300; i += 1) {
       game.update(1 / 60);
     }
 
-    expect(game.player.x).toBe(9 * 48 - game.player.width / 2);
+    expect(game.player.x).toBe(23 * 48 - game.player.width / 2);
+    expect(game.camera.x).toBeGreaterThan(0);
 
     const pausedX = game.player.x;
     const pausedY = game.player.y;

@@ -11,6 +11,7 @@ import { Player } from '../entities/Player.js';
 import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
 import { TileMap } from '../world/TileMap.js';
 import { getTileDef } from '../world/tiles.js';
+import { Camera } from './Camera.js';
 import { GameLoop } from './GameLoop.js';
 import { InputManager } from './InputManager.js';
 import { StateManager } from './StateManager.js';
@@ -45,11 +46,20 @@ export class Game {
     this.levelNumber = 1;
 
     this.playBounds = this.tileMap.bounds;
+    this.viewportHeight = CANVAS_HEIGHT - TOP_HUD_HEIGHT - STATUS_BAR_HEIGHT;
+
+    this.camera = new Camera({
+      viewportWidth: CANVAS_WIDTH,
+      viewportHeight: this.viewportHeight,
+      worldWidth: this.tileMap.width,
+      worldHeight: this.tileMap.height,
+    });
 
     this.player = new Player({
       x: this.tileMap.spawnPoint.x,
       y: this.tileMap.spawnPoint.y,
     });
+    this.camera.snapTo(this.player.x, this.player.y);
 
     this._registerStates();
 
@@ -65,6 +75,7 @@ export class Game {
    */
   _resetPlayerPosition() {
     this.player.reset(this.tileMap.spawnPoint.x, this.tileMap.spawnPoint.y);
+    this.camera.snapTo(this.player.x, this.player.y);
   }
 
   /**
@@ -102,6 +113,7 @@ export class Game {
         this.worldClock += dt;
         const moveInput = this.inputManager.getMovementVector();
         this.player.update(dt, moveInput, this.playBounds, this.tileMap);
+        this.camera.update(dt, this.player.x, this.player.y);
         this.compassAngle = this.player.facingAngle + Math.PI / 2;
       },
       onRender: (ctx, _alpha, stateTime, metrics) => {
@@ -456,13 +468,18 @@ export class Game {
   _renderPlayingScene(ctx, stateTime, metrics) {
     this._drawTopHud(ctx);
 
+    const viewRect = this.camera.getViewRect();
+    const offset = this.camera.getRenderOffset();
+
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, TOP_HUD_HEIGHT, CANVAS_WIDTH, CANVAS_HEIGHT - TOP_HUD_HEIGHT - STATUS_BAR_HEIGHT);
+    ctx.rect(0, TOP_HUD_HEIGHT, CANVAS_WIDTH, this.viewportHeight);
     ctx.clip();
-    ctx.translate(0, TOP_HUD_HEIGHT);
+    ctx.fillStyle = '#13405e';
+    ctx.fillRect(0, TOP_HUD_HEIGHT, CANVAS_WIDTH, this.viewportHeight);
+    ctx.translate(offset.x, TOP_HUD_HEIGHT + offset.y);
 
-    this.tileMap.render(ctx, this.worldClock);
+    this.tileMap.render(ctx, this.worldClock, viewRect);
     this.player.render(ctx);
     ctx.restore();
 

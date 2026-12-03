@@ -7,15 +7,15 @@ describe('Phase 4: TileMap & Terrain', () => {
   it('parses ASCII layout, resolves spawn point P onto walkable SAND, and exposes bounds', () => {
     const map = TileMap.fromAscii(STARTER_ISLAND_LAYOUT, 48);
 
-    expect(map.cols).toBe(20);
-    expect(map.rows).toBe(10);
-    expect(map.width).toBe(960);
-    expect(map.height).toBe(480);
+    expect(map.cols).toBe(32);
+    expect(map.rows).toBe(18);
+    expect(map.width).toBe(1536);
+    expect(map.height).toBe(864);
 
-    // 'P' in starterMap.js is at col 4, row 3
-    expect(map.spawnPoint).toEqual({ x: 4.5 * 48, y: 3.5 * 48 });
-    expect(map.getTile(4, 3)).toBe(TILE_TYPES.SAND);
-    expect(map.isSolidTile(4, 3)).toBe(false);
+    // 'P' in starterMap.js is at col 6, row 4
+    expect(map.spawnPoint).toEqual({ x: 6.5 * 48, y: 4.5 * 48 });
+    expect(map.getTile(6, 4)).toBe(TILE_TYPES.SAND);
+    expect(map.isSolidTile(6, 4)).toBe(false);
   });
 
   it('treats out-of-bounds coordinates as solid WATER', () => {
