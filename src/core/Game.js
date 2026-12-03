@@ -7,10 +7,12 @@ import {
   STATUS_BAR_HEIGHT,
   TOP_HUD_HEIGHT,
 } from '../config/constants.js';
+import { Collectible, COLLECTIBLE_DEFS, COLLECTIBLE_TYPES } from '../entities/Collectible.js';
 import { Player } from '../entities/Player.js';
 import { TreasureChest } from '../entities/TreasureChest.js';
 import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
 import { CompassSystem } from '../systems/CompassSystem.js';
+import { ScoreSystem } from '../systems/ScoreSystem.js';
 import { TileMap } from '../world/TileMap.js';
 import { getTileDef } from '../world/tiles.js';
 import { Camera } from './Camera.js';
@@ -62,7 +64,9 @@ export class Game {
       y: this.tileMap.spawnPoint.y,
     });
     this.compass = new CompassSystem();
+    this.scoreSystem = new ScoreSystem();
     this.treasures = [];
+    this.collectibles = [];
     this._resetWorldEntities();
     this.camera.snapTo(this.player.x, this.player.y);
 
@@ -96,6 +100,15 @@ export class Game {
           name: `Relic Chest #${idx + 1}`,
         })
     );
+    this.collectibles = (this.tileMap.itemSpots || []).map(
+      (spot, idx) =>
+        new Collectible({
+          id: `item-${idx + 1}`,
+          type: spot.type,
+          x: spot.x,
+          y: spot.y,
+        })
+    );
     this._resetPlayerPosition();
   }
 
@@ -106,6 +119,7 @@ export class Game {
     this.stateManager.register(GAME_STATES.TITLE, {
       onEnter: () => {
         this.levelNumber = 1;
+        this.scoreSystem.resetRun();
         this.inputManager.clear();
         this._resetWorldEntities();
       },
@@ -144,9 +158,21 @@ export class Game {
           const justOpened = chest.update(dt, nearby, isDigHeld);
           if (justOpened) {
             this.camera.addShake(0.35);
+            this.scoreSystem.addPoints(chest.value, chest.x, chest.y, 'Treasure!', '#ffd166');
           }
         }
 
+        for (const item of this.collectibles) {
+          if (item.update(dt, this.player.x, this.player.y)) {
+            const def = COLLECTIBLE_DEFS[item.type] ?? COLLECTIBLE_DEFS[COLLECTIBLE_TYPES.COIN];
+            this.scoreSystem.addPoints(def.points, item.x, item.y, null, def.color);
+            if (item.type === COLLECTIBLE_TYPES.SHARD) {
+              this.compass.activateBoost(10);
+            }
+          }
+        }
+
+        this.scoreSystem.update(dt);
         this.player.update(dt, moveInput, this.playBounds, this.tileMap, activeDigTarget);
         this.camera.update(dt, this.player.x, this.player.y);
         this.compass.update(dt, this.player.x, this.player.y, this.treasures);
@@ -488,7 +514,7 @@ export class Game {
     ctx.fillStyle = '#f8e6b8';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `Stage ${this.levelNumber} · Treasures ${foundCount}/${totalCount} · Hold E/Space: Dig`,
+      `Stage ${this.levelNumber} · Score ${this.scoreSystem.score} (x${this.scoreSystem.combo}) · Treasures ${foundCount}/${totalCount}`,
       16,
       19
     );
@@ -535,7 +561,11 @@ export class Game {
       const nearby = !chest.isOpened() && chest.isInRange(this.player.x, this.player.y);
       chest.render(ctx, this.worldClock, nearby);
     }
+    for (const item of this.collectibles) {
+      item.render(ctx, this.worldClock);
+    }
     this.player.render(ctx);
+    this.scoreSystem.renderPopups(ctx);
     ctx.restore();
 
     void stateTime;

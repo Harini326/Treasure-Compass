@@ -14,7 +14,13 @@ export class TileMap {
    * @param {number} [options.tileSize] - Square tile size in world pixels.
    * @param {{ x: number, y: number }} [options.spawnPoint] - Default player spawn in world px.
    */
-  constructor({ grid, tileSize = TILE_SIZE, spawnPoint = null, treasureSpots = [] }) {
+  constructor({
+    grid,
+    tileSize = TILE_SIZE,
+    spawnPoint = null,
+    treasureSpots = [],
+    itemSpots = [],
+  }) {
     if (!Array.isArray(grid) || grid.length === 0 || grid[0].length === 0) {
       throw new Error('TileMap requires a non-empty 2D grid.');
     }
@@ -38,11 +44,13 @@ export class TileMap {
       Math.floor(this.rows / 2)
     );
     this.treasureSpots = treasureSpots;
+    this.itemSpots = itemSpots;
   }
 
   /**
    * Parses an array of equal-length ASCII strings into a TileMap instance.
-   * `'P'` marks player spawn on SAND; `'X'` marks buried treasure spots on SAND.
+   * `'P'` = spawn, `'X'` = treasure chest, `'c'` = coin, `'g'` = gem,
+   * `'s'` = compass shard, `'h'` = potion, `'k'` = key.
    *
    * @param {string[]} rows - ASCII map layout strings.
    * @param {number} [tileSize]
@@ -56,6 +64,8 @@ export class TileMap {
     const expectedCols = rows[0].length;
     let spawnTile = null;
     const treasureSpots = [];
+    const itemSpots = [];
+    const itemMap = { c: 'COIN', g: 'GEM', s: 'SHARD', h: 'POTION', k: 'KEY' };
 
     const grid = rows.map((line, r) => {
       if (line.length !== expectedCols) {
@@ -77,6 +87,15 @@ export class TileMap {
             y: (r + 0.5) * tileSize,
           });
           rowTiles.push(TILE_TYPES.SAND);
+        } else if (itemMap[ch]) {
+          itemSpots.push({
+            col: c,
+            row: r,
+            x: (c + 0.5) * tileSize,
+            y: (r + 0.5) * tileSize,
+            type: itemMap[ch],
+          });
+          rowTiles.push(TILE_TYPES.GRASS);
         } else {
           rowTiles.push(SYMBOL_TO_TILE[ch] ?? TILE_TYPES.WATER);
         }
@@ -91,7 +110,7 @@ export class TileMap {
         }
       : null;
 
-    return new TileMap({ grid, tileSize, spawnPoint, treasureSpots });
+    return new TileMap({ grid, tileSize, spawnPoint, treasureSpots, itemSpots });
   }
 
   /**
