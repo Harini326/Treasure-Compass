@@ -8,6 +8,7 @@ import {
   TOP_HUD_HEIGHT,
 } from '../config/constants.js';
 import { Collectible, COLLECTIBLE_DEFS, COLLECTIBLE_TYPES } from '../entities/Collectible.js';
+import { Enemy } from '../entities/Enemy.js';
 import { Gate } from '../entities/Gate.js';
 import { RollingHazard, SpikeTrap } from '../entities/Hazard.js';
 import { Player } from '../entities/Player.js';
@@ -71,6 +72,7 @@ export class Game {
     this.collectibles = [];
     this.hazards = [];
     this.gates = [];
+    this.enemies = [];
     this._resetWorldEntities();
     this.camera.snapTo(this.player.x, this.player.y);
 
@@ -125,6 +127,15 @@ export class Game {
     );
     this.gates = (this.tileMap.gateSpots || []).map(
       (spot, idx) => new Gate({ id: `gate-${idx + 1}`, x: spot.x, y: spot.y })
+    );
+    this.enemies = (this.tileMap.enemySpots || []).map(
+      (spot, idx) =>
+        new Enemy({
+          id: `enemy-${idx + 1}`,
+          type: spot.type,
+          x: spot.x,
+          y: spot.y,
+        })
     );
     this._resetPlayerPosition();
   }
@@ -230,8 +241,27 @@ export class Game {
           activeDigTarget,
           gateSolids
         );
+
+        let interference = 0;
+        for (const enemy of this.enemies) {
+          enemy.update(dt, this.player, this.tileMap, gateSolids);
+          interference = Math.max(
+            interference,
+            enemy.getInterferenceAt(this.player.x, this.player.y)
+          );
+          if (enemy.hitsPlayer(this.player)) {
+            const dx = this.player.x - enemy.x;
+            const dy = this.player.y - enemy.y;
+            const d = Math.hypot(dx, dy) || 1;
+            if (this.player.takeDamage(1, (dx / d) * 260, (dy / d) * 260)) {
+              this.camera.addShake(0.5);
+              this.scoreSystem.spawnPopup('-1 HP', this.player.x, this.player.y - 18, '#ef476f');
+            }
+          }
+        }
+
         this.camera.update(dt, this.player.x, this.player.y);
-        this.compass.update(dt, this.player.x, this.player.y, this.treasures);
+        this.compass.update(dt, this.player.x, this.player.y, this.treasures, interference);
         this.compassAngle = this.compass.angle;
 
         if (!this.player.isAlive()) {
@@ -630,6 +660,9 @@ export class Game {
     }
     for (const item of this.collectibles) {
       item.render(ctx, this.worldClock);
+    }
+    for (const enemy of this.enemies) {
+      enemy.render(ctx);
     }
     this.player.render(ctx);
     this.scoreSystem.renderPopups(ctx);

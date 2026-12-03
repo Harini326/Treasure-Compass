@@ -173,6 +173,34 @@ export class TileMap {
   }
 
   /**
+   * Checks whether an unobstructed line of sight exists between `(x1, y1)` and `(x2, y2)`.
+   * @param {number} x1
+   * @param {number} y1
+   * @param {number} x2
+   * @param {number} y2
+   * @returns {boolean}
+   */
+  hasLineOfSight(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 1) return true;
+
+    const step = Math.max(8, this.tileSize / 3);
+    const steps = Math.ceil(dist / step);
+    for (let i = 1; i < steps; i += 1) {
+      const t = i / steps;
+      const sx = x1 + dx * t;
+      const sy = y1 + dy * t;
+      const { col, row } = this.worldToTile(sx, sy);
+      if (this.isSolidTile(col, row)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Converts world pixel coordinates to `{ col, row }` grid indices.
    * @param {number} worldX
    * @param {number} worldY
