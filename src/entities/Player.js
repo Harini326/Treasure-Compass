@@ -6,6 +6,8 @@ import {
   PLAYER_SIZE,
   PLAYER_SPEED,
 } from '../config/constants.js';
+import { AnimationController } from '../graphics/AnimationController.js';
+import { drawExplorerSprite } from '../graphics/SpritePainter.js';
 import { clampEntityToBounds, moveAndResolve } from '../world/CollisionSystem.js';
 
 /**
@@ -47,6 +49,17 @@ export class Player {
     this.walkCycle = 0;
     this.isMoving = false;
     this.terrainSpeedMultiplier = 1.0;
+
+    this.anim = new AnimationController(
+      {
+        idle: { frames: 4, frameDuration: 0.25, loop: true },
+        walk: { frames: 4, frameDuration: 0.11, loop: true },
+        dig: { frames: 4, frameDuration: 0.1, loop: true },
+        dash: { frames: 2, frameDuration: 0.08, loop: true },
+        hurt: { frames: 2, frameDuration: 0.1, loop: false },
+      },
+      'idle'
+    );
   }
 
   /**
@@ -65,6 +78,17 @@ export class Player {
     this.walkCycle = 0;
     this.isMoving = false;
     this.terrainSpeedMultiplier = 1.0;
+
+    this.anim = new AnimationController(
+      {
+        idle: { frames: 4, frameDuration: 0.25, loop: true },
+        walk: { frames: 4, frameDuration: 0.11, loop: true },
+        dig: { frames: 4, frameDuration: 0.1, loop: true },
+        dash: { frames: 2, frameDuration: 0.08, loop: true },
+        hurt: { frames: 2, frameDuration: 0.1, loop: false },
+      },
+      'idle'
+    );
   }
 
   /**
@@ -133,9 +157,12 @@ export class Player {
     this.isMoving = activeSpeed > 4;
     if (this.isMoving) {
       this.walkCycle += dt * 10 * (activeSpeed / Math.max(1, this.speed));
+      this.anim.play('walk');
     } else {
       this.walkCycle = 0;
+      this.anim.play('idle');
     }
+    this.anim.update(dt);
 
     return collision;
   }
@@ -149,84 +176,11 @@ export class Player {
   }
 
   /**
-   * Renders the explorer sprite onto the 2D canvas.
+   * Renders the animated explorer sprite onto the 2D canvas.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
-    const bobOffset = this.isMoving ? Math.sin(this.walkCycle) * 2.2 : 0;
-    const footSwing = this.isMoving ? Math.sin(this.walkCycle) * 4 : 0;
-
-    ctx.save();
-    ctx.translate(this.x, this.y);
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(6, 12, 20, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(0, 14, 13, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Facing indicator pointer on the ground
-    ctx.save();
-    ctx.rotate(this.facingAngle);
-    ctx.fillStyle = 'rgba(226, 184, 87, 0.85)';
-    ctx.beginPath();
-    ctx.moveTo(21, 0);
-    ctx.lineTo(14, -4.5);
-    ctx.lineTo(14, 4.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Boots (animate alternately while walking)
-    ctx.fillStyle = '#4a3222';
-    ctx.beginPath();
-    ctx.roundRect(-9, 8 + footSwing * 0.4, 7, 6, 2);
-    ctx.roundRect(2, 8 - footSwing * 0.4, 7, 6, 2);
-    ctx.fill();
-
-    // Explorer cloak / body
-    ctx.fillStyle = '#2d7a78';
-    ctx.strokeStyle = '#143c3b';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(-11, -6 + bobOffset, 22, 17, 7);
-    ctx.fill();
-    ctx.stroke();
-
-    // Golden compass strap
-    ctx.strokeStyle = '#e2b857';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-7, -4 + bobOffset);
-    ctx.lineTo(7, 9 + bobOffset);
-    ctx.stroke();
-
-    // Head
-    ctx.fillStyle = '#f2c9a0';
-    ctx.beginPath();
-    ctx.arc(0, -10 + bobOffset, 8.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Explorer hat brim + crown
-    ctx.fillStyle = '#8b5a2b';
-    ctx.beginPath();
-    ctx.ellipse(0, -14 + bobOffset, 13, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#a66d38';
-    ctx.beginPath();
-    ctx.arc(0, -16 + bobOffset, 7.5, Math.PI, 0);
-    ctx.fill();
-
-    // Eyes subtly shifted toward facing direction
-    const eyeShiftX = this.facingX * 2.4;
-    const eyeShiftY = this.facingY * 1.4;
-    ctx.fillStyle = '#1b263b';
-    ctx.beginPath();
-    ctx.arc(-2.6 + eyeShiftX, -9.5 + bobOffset + eyeShiftY, 1.3, 0, Math.PI * 2);
-    ctx.arc(2.6 + eyeShiftX, -9.5 + bobOffset + eyeShiftY, 1.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
+    drawExplorerSprite(ctx, this, this.anim.getCyclePhase(), this.anim.currentState);
   }
 }
 

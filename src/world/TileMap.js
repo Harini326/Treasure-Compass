@@ -1,4 +1,5 @@
 import { TILE_SIZE } from '../config/constants.js';
+import { drawAnimatedTreeTile } from '../graphics/SpritePainter.js';
 import { getTileDef, SYMBOL_TO_TILE, TILE_TYPES } from './tiles.js';
 
 /**
@@ -318,24 +319,8 @@ export class TileMap {
     }
 
     if (type === TILE_TYPES.TREE) {
-      // Trunk + layered palm/jungle canopy
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
-      ctx.beginPath();
-      ctx.ellipse(x + s * 0.5, y + s * 0.78, 14, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#7f5539';
-      ctx.fillRect(x + s * 0.43, y + s * 0.48, s * 0.14, s * 0.3);
-
-      ctx.fillStyle = def.accentColor;
-      ctx.beginPath();
-      ctx.arc(x + s * 0.5, y + s * 0.4, 15, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#3d9956';
-      ctx.beginPath();
-      ctx.arc(x + s * 0.46, y + s * 0.35, 10, 0, Math.PI * 2);
-      ctx.fill();
+      const sway = Math.sin(time * 1.8 + col * 0.9 + row * 0.4) * 1.8;
+      drawAnimatedTreeTile(ctx, x, y, s, sway, def.accentColor);
     }
   }
 }
