@@ -168,8 +168,16 @@ export class Game {
             this.scoreSystem.addPoints(def.points, item.x, item.y, null, def.color);
             if (item.type === COLLECTIBLE_TYPES.SHARD) {
               this.compass.activateBoost(10);
+            } else if (item.type === COLLECTIBLE_TYPES.POTION) {
+              this.player.heal(1);
+            } else if (item.type === COLLECTIBLE_TYPES.KEY) {
+              this.player.keys += 1;
             }
           }
+        }
+
+        if (this.inputManager.isAnyDown('shift')) {
+          this.player.tryDash(moveInput);
         }
 
         this.scoreSystem.update(dt);
@@ -177,6 +185,11 @@ export class Game {
         this.camera.update(dt, this.player.x, this.player.y);
         this.compass.update(dt, this.player.x, this.player.y, this.treasures);
         this.compassAngle = this.compass.angle;
+
+        if (!this.player.isAlive()) {
+          this.stateManager.transition(GAME_STATES.GAME_OVER);
+          return;
+        }
 
         if (
           this.treasures.length > 0 &&
@@ -514,7 +527,7 @@ export class Game {
     ctx.fillStyle = '#f8e6b8';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `Stage ${this.levelNumber} · Score ${this.scoreSystem.score} (x${this.scoreSystem.combo}) · Treasures ${foundCount}/${totalCount}`,
+      `HP ${this.player.hp}/${this.player.maxHp} · Stage ${this.levelNumber} · Score ${this.scoreSystem.score} · Treasures ${foundCount}/${totalCount}`,
       16,
       19
     );

@@ -78,4 +78,37 @@ describe('Phase 3: Player Movement & Boundaries', () => {
     expect(player.facingX).toBeCloseTo(1, 5);
     expect(player.facingAngle).toBeCloseTo(0, 5);
   });
+
+  it('supports stamina-gated dash and regenerates stamina over time', () => {
+    const player = new Player({ x: 200, y: 200, maxStamina: 100 });
+    expect(player.tryDash({ x: 1, y: 0 })).toBe(true);
+    expect(player.stamina).toBe(65);
+    expect(player.dashTimer).toBeGreaterThan(0);
+    expect(player.isInvulnerable()).toBe(true);
+
+    // Cannot dash again while on cooldown
+    expect(player.tryDash({ x: 1, y: 0 })).toBe(false);
+
+    // Regenerates stamina after dash ends
+    for (let i = 0; i < 90; i += 1) {
+      player.update(dt, { x: 0, y: 0 }, bounds);
+    }
+    expect(player.stamina).toBe(100);
+  });
+
+  it('applies damage, grants i-frame protection, and heals up to maxHp', () => {
+    const player = new Player({ x: 200, y: 200, maxHp: 5 });
+
+    expect(player.takeDamage(2, -100, 0)).toBe(true);
+    expect(player.hp).toBe(3);
+    expect(player.isInvulnerable()).toBe(true);
+
+    // Second hit during i-frames is ignored
+    expect(player.takeDamage(2, 0, 0)).toBe(false);
+    expect(player.hp).toBe(3);
+
+    // Healing restores up to maxHp
+    expect(player.heal(5)).toBe(2);
+    expect(player.hp).toBe(5);
+  });
 });
