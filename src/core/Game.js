@@ -14,7 +14,7 @@ import { Gate } from '../entities/Gate.js';
 import { RollingHazard, SpikeTrap } from '../entities/Hazard.js';
 import { Player } from '../entities/Player.js';
 import { TreasureChest } from '../entities/TreasureChest.js';
-import { STARTER_ISLAND_LAYOUT } from '../levels/starterMap.js';
+import { getLevelConfig, LEVELS } from '../levels/levels.js';
 import { CombatSystem } from '../systems/CombatSystem.js';
 import { CompassSystem } from '../systems/CompassSystem.js';
 import { ParticleSystem } from '../systems/ParticleSystem.js';
@@ -44,17 +44,19 @@ export class Game {
     ctx = null,
     getViewport = () => null,
     inputManager = new InputManager(),
-    tileMap = TileMap.fromAscii(STARTER_ISLAND_LAYOUT),
+    tileMap = null,
     loopOptions = {},
   } = {}) {
     this.ctx = ctx;
     this.getViewport = getViewport;
     this.inputManager = inputManager;
-    this.tileMap = tileMap;
+    this.hasCustomTileMap = Boolean(tileMap);
+    this.levelNumber = 1;
+    this.levelConfig = getLevelConfig(1);
+    this.tileMap = tileMap ?? TileMap.fromAscii(this.levelConfig.layout);
     this.stateManager = new StateManager(GAME_STATES.TITLE);
     this.compassAngle = 0;
     this.worldClock = 0;
-    this.levelNumber = 1;
 
     this.playBounds = this.tileMap.bounds;
     this.viewportHeight = CANVAS_HEIGHT - TOP_HUD_HEIGHT - STATUS_BAR_HEIGHT;
@@ -98,6 +100,33 @@ export class Game {
       onRender: (alpha, metrics) => this.render(alpha, metrics),
       ...loopOptions,
     });
+  }
+
+  /**
+   * Loads a themed level by 1-based stage number and rebuilds world entities.
+   * @param {number} levelNumber
+   * @param {boolean} [preserveProgress] - Keep player HP/score when advancing stages.
+   */
+  loadLevel(levelNumber, preserveProgress = false) {
+    this.levelNumber = Math.max(1, Math.min(LEVELS.length, levelNumber));
+    this.levelConfig = getLevelConfig(this.levelNumber);
+
+    if (!this.hasCustomTileMap) {
+      this.tileMap = TileMap.fromAscii(this.levelConfig.layout);
+      this.playBounds = this.tileMap.bounds;
+      this.camera.setWorldSize(this.tileMap.width, this.tileMap.height);
+      this.fogOfWar = new FogOfWar({
+        cols: this.tileMap.cols,
+        rows: this.tileMap.rows,
+        tileSize: this.tileMap.tileSize,
+      });
+    }
+
+    const savedHp = preserveProgress ? Math.min(this.player.maxHp, this.player.hp + 1) : this.player.maxHp;
+    this._resetWorldEntities();
+    if (preserveProgress) {
+      this.player.hp = savedHp;
+    }
   }
 
   /**
@@ -164,10 +193,9 @@ export class Game {
   _registerStates() {
     this.stateManager.register(GAME_STATES.TITLE, {
       onEnter: () => {
-        this.levelNumber = 1;
         this.scoreSystem.resetRun();
         this.inputManager.clear();
-        this._resetWorldEntities();
+        this.loadLevel(1, false);
       },
       onExit: () => {
         this.inputManager.clear();
@@ -183,8 +211,10 @@ export class Game {
 
     this.stateManager.register(GAME_STATES.PLAYING, {
       onEnter: (_payload, fromState) => {
-        if (fromState !== GAME_STATES.PAUSED) {
-          this._resetWorldEntities();
+        if (fromState === GAME_STATES.LEVEL_COMPLETE) {
+          this.loadLevel(this.levelNumber, true);
+        } else if (fromState !== GAME_STATES.PAUSED) {
+          this.loadLevel(this.levelNumber, false);
         }
       },
       onExit: () => {
@@ -325,8 +355,13 @@ export class Game {
           this.treasures.length > 0 &&
           this.treasures.every((chest) => chest.isOpened())
         ) {
-          this.audio.play('levelClear');
-          this.stateManager.transition(GAME_STATES.LEVEL_COMPLETE);
+          if (this.levelNumber >= LEVELS.length) {
+            this.audio.play('victory');
+            this.stateManager.transition(GAME_STATES.VICTORY);
+          } else {
+            this.audio.play('levelClear');
+            this.stateManager.transition(GAME_STATES.LEVEL_COMPLETE);
+          }
         }
       },
       onRender: (ctx, _alpha, stateTime, metrics) => {
@@ -497,6 +532,7 @@ export class Game {
     if (state === GAME_STATES.GAME_OVER || state === GAME_STATES.VICTORY) {
       if (k === 'enter' || k === 'r' || k === ' ') {
         this.levelNumber = 1;
+        this.scoreSystem.resetRun();
         return this.stateManager.transition(GAME_STATES.PLAYING);
       }
       if (k === 'q') {
@@ -739,7 +775,7 @@ export class Game {
     ctx.beginPath();
     ctx.rect(0, TOP_HUD_HEIGHT, CANVAS_WIDTH, this.viewportHeight);
     ctx.clip();
-    ctx.fillStyle = '#13405e';
+    ctx.fillStyle = this.levelConfig?.backdropColor ?? '#13405e';
     ctx.fillRect(0, TOP_HUD_HEIGHT, CANVAS_WIDTH, this.viewportHeight);
     ctx.translate(offset.x, TOP_HUD_HEIGHT + offset.y);
 
