@@ -4,7 +4,7 @@
  * player movement tuning, and game states.
  */
 
-export const GAME_TITLE = 'Treasure Compass';
+export const GAME_TITLE = 'Treasur Compass';
 export const GAME_VERSION = '1.0.0';
 
 /** Logical internal canvas resolution (16:9 widescreen). */
